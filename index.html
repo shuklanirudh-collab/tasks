@@ -1,0 +1,75 @@
+<!DOCTYPE html><html lang="en" data-theme="octane"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Tasks</title><link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#080808"><link rel="icon" href="favicon-48.png"><link rel="apple-touch-icon" href="apple-touch-icon.png">
+<style>
+:root{--paper:#080808;--ink:#E6DCCF;--mute:#A0958A;--card:#121110;--line:#2C2824;--acc:#D8C8B8;--onacc:#0B0A09;--red:#D9B38F}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}html,body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+body{padding:env(safe-area-inset-top) 12px calc(76px + env(safe-area-inset-bottom))}
+header{padding:14px 4px 6px}h1{margin:0;font-size:1.6rem;letter-spacing:.2px}.sub{color:var(--mute);font-size:.9rem}
+.hero{display:flex;gap:14px;align-items:baseline;margin:8px 0}.hero b{font-size:2.4rem;color:var(--acc)}
+.bar{height:6px;background:var(--line);border-radius:3px;overflow:hidden;margin:6px 0 2px}.bar i{display:block;height:100%;background:var(--acc);width:0;transition:width .3s}
+.ban{background:#2a1d14;border:1px solid var(--red);color:var(--red);border-radius:6px;padding:8px 12px;margin:8px 0;font-size:.9rem}
+.day{display:flex;align-items:center;justify-content:space-between;margin:8px 0}.day button{background:var(--card);border:1px solid var(--line);color:var(--ink);border-radius:6px;min-width:48px;min-height:44px;font-size:1.2rem}
+.cat{margin:14px 4px 6px;font-weight:800;font-size:.8rem;letter-spacing:.8px;text-transform:uppercase;color:var(--mute)}
+.task{display:flex;gap:12px;align-items:flex-start;background:var(--card);border:1px solid var(--line);border-left:4px solid var(--c,var(--acc));border-radius:6px;padding:12px;margin:0 0 8px;min-height:56px}
+.task.done .t{opacity:.45;text-decoration:line-through}.cb{flex:none;width:28px;height:28px;border-radius:50%;border:2px solid var(--acc);background:none;color:var(--onacc);font-size:1rem;line-height:1}
+.task.done .cb{background:var(--acc)}.t{flex:1}.h{color:var(--mute);font-size:.85rem;white-space:nowrap}.bd{display:inline-block;font-size:.72rem;border:1px solid var(--line);border-radius:10px;padding:0 7px;margin-top:4px;color:var(--mute)}.bd.late{color:var(--red);border-color:var(--red)}
+.why{color:var(--mute);font-size:.85rem;margin-top:4px}
+nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:#0d0c0b;border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;min-height:60px;background:none;border:0;color:var(--mute);font:700 .8rem system-ui}nav button[aria-selected=true]{color:var(--acc);box-shadow:inset 0 2px 0 var(--acc)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:14px;margin:0 0 10px}.card p{margin:6px 0}.pick{font-weight:700}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}.btn{min-height:48px;padding:0 18px;border-radius:24px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:700 .95rem system-ui}.btn.p{background:var(--acc);color:var(--onacc);border-color:var(--acc)}
+textarea{width:100%;min-height:140px;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:12px;font:inherit}
+.setup{margin:40px 8px}.setup code{color:var(--acc)}.upd{display:flex;gap:10px;padding:10px 12px;background:var(--card);border:1px solid var(--line);border-radius:6px;margin:0 0 6px}.upd span:first-child{color:var(--mute);white-space:nowrap;font-size:.85rem}
+.toast{position:fixed;left:12px;right:12px;bottom:calc(72px + env(safe-area-inset-bottom));background:var(--acc);color:var(--onacc);padding:10px 14px;border-radius:6px;font-weight:700;display:none}
+</style></head><body>
+<div id="app"></div><nav id="nav" hidden></nav><div class="toast" id="toast"></div>
+<script>
+// Tasks phone app (10 Dec 2026). One page, Octane theme only. Data comes from the owner's private Google Sheet via an Apps Script URL kept ONLY in this phone's localStorage.
+const $=s=>document.querySelector(s),LS=localStorage;
+const hash=new URLSearchParams(location.hash.slice(1));
+if(hash.get('u')&&hash.get('t')){LS.setItem('url',hash.get('u'));LS.setItem('tok',hash.get('t'));history.replaceState(null,'',location.pathname)}
+const URLX=LS.getItem('url'),TOK=LS.getItem('tok');
+const J=k=>{try{return JSON.parse(LS.getItem(k))}catch(e){return null}};
+let state=J('state'),ticks=J('ticks')||{},queue=J('queue')||[],answered=J('answered')||{},tab='today',view=null,seenN=LS.getItem('newseen')||'';
+function studyDay(){const d=new Date(Date.now()-6*3600e3),p=n=>String(n).padStart(2,'0');return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())}
+function toast(m){const t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>t.style.display='none',2500)}
+function save(){LS.setItem('queue',JSON.stringify(queue));LS.setItem('ticks',JSON.stringify(ticks));LS.setItem('answered',JSON.stringify(answered))}
+async function post(o){const r=await fetch(URLX,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({token:TOK,src:'phone',...o}),redirect:'follow'});const j=await r.json();if(!j.ok)throw new Error(j.error||'failed');return j}
+async function flush(){while(queue.length){try{await post(queue[0]);queue.shift();save()}catch(e){return false}}return true}
+function send(o){queue.push(o);save();flush().then(ok=>{if(!ok)toast('Saved on this phone. Will send when online.')})}
+async function refresh(){if(!URLX)return;try{await flush();const j=await post({action:'get_state'});if(j.state){state=j.state;LS.setItem('state',JSON.stringify(state))}
+ for(const d in j.ticks){ticks[d]=Object.assign(ticks[d]||{},j.ticks[d])}
+ queue.filter(q=>q.action==='add_tick').forEach(q=>{(ticks[q.date]=ticks[q.date]||{})[q.id]=q.done?1:0});save();render()}catch(e){render('offline')}}
+function pickDay(){const days=Object.keys(state.days).sort();const t=studyDay();if(days.includes(t))return t;const before=days.filter(d=>d<t);return before.length?before[before.length-1]:days[0]}
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function render(off){const app=$('#app'),nav=$('#nav');
+ if(!URLX||!TOK){nav.hidden=true;app.innerHTML='<div class="setup"><h1>Tasks</h1><p>This phone is not linked yet. Open the setup link from your laptop once. It looks like <code>…/#u=…&amp;t=…</code>. Nothing is stored on the web page itself.</p></div>';return}
+ if(!state){nav.hidden=true;app.innerHTML='<div class="setup"><h1>Tasks</h1><p>Loading your list…</p></div>';return}
+ nav.hidden=false;const today=studyDay(),dayKey=view||pickDay(),day=state.days[dayKey],tk=ticks[dayKey]||{};
+ nav.innerHTML=[['today','Today'],['decide','Decide'+(state.decide.filter(x=>!answered[x.id]).length?' ('+state.decide.filter(x=>!answered[x.id]).length+')':'')],['new',"What's new"+(newCount()?' ('+newCount()+')':'')],['note','Note']].map(([k,l])=>`<button data-k="${k}" aria-selected="${tab===k}">${l}</button>`).join('');
+ nav.querySelectorAll('button').forEach(b=>b.onclick=()=>{tab=b.dataset.k;render()});
+ let h='';const built=(state.built||'').slice(0,10);
+ const head=`<header><h1>Tasks</h1><div class="sub">${new Date(dayKey+'T12:00').toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'})}</div></header>`;
+ if(tab==='today'){const n=day.tasks.filter(t=>tk[t.id]).length,N=day.tasks.length;
+  h=head+`<div class="hero"><b>${Math.max(0,Math.round((new Date('2027-04-26')-new Date(today))/864e5))}</b><span>days until<br><b style="font-size:1rem;color:var(--ink)">Boards first exam</b></span></div>`+
+  `<div class="sub">${n} of ${N} ticked · ${day.used} h of ${day.cap} h</div><div class="bar"><i style="width:${N?n/N*100:0}%"></i></div>`;
+  if(built<today)h+=`<div class="ban">Plan last updated ${built}. The laptop has not refreshed it today, so this may be out of date.</div>`;
+  if(off)h+=`<div class="ban">Offline. Showing the last saved list; ticks are kept and sent later.</div>`;
+  h+=`<div class="day"><button id="pv">‹</button><span class="sub">${dayKey===today?'Today':dayKey}</span><button id="nx">›</button></div>`;
+  let cat='';day.tasks.slice().sort((a,b)=>a.cat.localeCompare(b.cat)).forEach(t=>{if(t.cat!==cat){cat=t.cat;h+=`<div class="cat">${esc(cat)}</div>`}
+   h+=`<div class="task${tk[t.id]?' done':''}" data-id="${esc(t.id)}" style="--c:${state.colors[t.cat]||'#D8C8B8'}"><button class="cb" aria-label="Tick ${esc(t.t)}">${tk[t.id]?'✓':''}</button><div class="t">${esc(t.t)}${t.od?'<div><span class="bd late">Overdue</span></div>':''}${t.pick?'<div><span class="bd">Pick one</span></div>':''}${t.why?`<div class="why">${esc(t.why)}</div>`:''}</div>${t.h?`<span class="h">${t.h} h</span>`:''}</div>`});
+  app.innerHTML=h;
+  app.querySelectorAll('.task').forEach(el=>el.onclick=()=>{const id=el.dataset.id,v=!(ticks[dayKey]&&ticks[dayKey][id]);(ticks[dayKey]=ticks[dayKey]||{})[id]=v?1:0;send({action:'add_tick',date:dayKey,id,done:v});render()});
+  const ks=Object.keys(state.days).sort(),i=ks.indexOf(dayKey);$('#pv').onclick=()=>{if(i>0){view=ks[i-1];render()}};$('#nx').onclick=()=>{if(i<ks.length-1){view=ks[i+1];render()}};
+ }else if(tab==='decide'){const open=state.decide.filter(x=>!answered[x.id]);
+  h=head+`<h2>Decide</h2>`+(open.length?open.map(x=>`<div class="card" data-id="${esc(x.id)}"><b>${esc(x.title)}</b><div class="sub">decide by ${esc(x.due)}</div><p>${esc(x.why)}</p><p class="pick">My pick: ${esc(x.pick)}</p><div class="row"><button class="btn p" data-a="YES">Yes</button><button class="btn" data-a="NO">No</button><button class="btn" data-a="LATER">Ask me later</button></div></div>`).join(''):'<p class="sub">Nothing is waiting on you.</p>');
+  app.innerHTML=h;app.querySelectorAll('.card .btn').forEach(b=>b.onclick=()=>{const c=b.closest('.card'),x=state.decide.find(d=>d.id===c.dataset.id);answered[x.id]=1;send({action:'add_note',text:`DECISION ${x.id} = ${b.dataset.a} (${x.title})`});toast('Sent: '+b.textContent);render()});
+ }else if(tab==='new'){const by={};state.updates.slice().sort((a,b)=>b.date.localeCompare(a.date)).forEach(u=>(by[u.section]=by[u.section]||[]).push(u));
+  h=head+`<h2>What's new</h2><div class="row"><button class="btn" id="seen">Mark all as seen</button></div>`+Object.keys(by).map(s=>`<div class="cat">${esc(s)}</div>`+by[s].map(u=>`<div class="upd"><span>${u.date.slice(5)}${u.date>seenN?' · NEW':''}</span><span>${esc(u.text)}</span></div>`).join('')).join('');
+  app.innerHTML=h;$('#seen').onclick=()=>{seenN=state.updates.reduce((a,u)=>u.date>a?u.date:a,'');LS.setItem('newseen',seenN);render()};
+ }else{h=head+`<h2>Note for Claude</h2><textarea id="nt" placeholder="Type anything. Claude reads it at the start of the next chat."></textarea><div class="row"><button class="btn p" id="sn">Send</button></div>`;app.innerHTML=h;
+  $('#sn').onclick=()=>{const v=$('#nt').value.trim();if(!v)return;send({action:'add_note',text:v});$('#nt').value='';toast('Sent')}}}
+function newCount(){return state?state.updates.filter(u=>u.date>seenN).length:0}
+render();refresh();addEventListener('online',refresh);document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+</script></body></html>
