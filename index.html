@@ -248,7 +248,12 @@ html[data-theme=octane-cover] h1{font-weight:700}
 html[data-theme=octane-cover] .tabs button{border-radius:4px;background:#121110;border:1px solid #3A342E}
 html[data-theme=octane-cover] .tabs button[aria-selected=true]{background:var(--acc);border-color:var(--acc);color:#0B0A09;box-shadow:none}
 html[data-theme=octane-cover] h2::before{background:var(--acc);width:4px;border-radius:0}
-html[data-theme=octane-cover] .task,html[data-theme=octane-cover] .dl,html[data-theme=octane-cover] li.cat{--c:#B0A295!important}
+html[data-theme=octane-cover] .dl{--c:#B0A295!important}
+/* 14 Dec 2026, his words: he could not see the category colours. Octane used to paint every category the same beige; now each category keeps its own colour */
+html[data-theme=octane-cover] .mainc .list li.task{box-shadow:inset 5px 0 0 var(--c)!important;background:color-mix(in srgb,var(--c) 10%,#101010)!important}
+html[data-theme=octane-cover] .mainc .list li.task.done{background:#0C0B0A!important;opacity:.7}
+html[data-theme=octane-cover] li.cat i{background:var(--c);width:12px;height:12px;border-radius:50%}
+html[data-theme=octane-cover] li.cat{color:color-mix(in srgb,var(--c) 55%,#fff);background:color-mix(in srgb,var(--c) 22%,#0C0B0A);border-radius:6px;font-weight:800}
 html[data-theme=octane-cover] .mainc .list li.task,html[data-theme=octane-cover] .panel[data-p=soon] .list li.dl{border-radius:6px;box-shadow:none;border:1px solid #2C2824;background:#101010}
 html[data-theme=octane-cover] .mainc .list li.task:hover,html[data-theme=octane-cover] .panel[data-p=soon] .list li.dl:hover{background:#171513}
 html[data-theme=octane-cover] .mainc .list li.task.done{background:#0C0B0A}
@@ -408,11 +413,15 @@ function render(off){const app=$('#app');
  if(tab==='main'){const N=ALL.length,n=ALL.filter(t=>((t._d?ticks[t._d]:tk)||{})[t.id]).length,pct=Math.min(100,Math.round(day.used/day.cap*100));
     h+=`<div class="panel" data-p="main"><div class="mainc"><section><h2>${dk===today?'Today':esc(dk)} <span class="sub">${n} of ${N} ticked</span><span class="tbar"><i style="width:${N?Math.round(n/N*100):0}%"></i></span></h2><div class='cap'><div class='bar'><i style='width:${pct}%'></i></div><div class='capt'><b>${esc(day.usedHm)} of ${esc(day.capHm)}</b> planned (${esc(day.kind)})</div></div>`;
     h+=`<div class="row" style="display:flex;justify-content:space-between;margin:6px 0"><button class="mv" id="pv" type="button">‹ Day before</button><button class="mv" id="nx" type="button">Day after ›</button></div><ul class='list'>`;
-  const pk=ALL.filter(t=>t.pick).length;
-  if(pk>1)h+=`<li class="pickhint" style="list-style:none">${pk} of these are "pick one": do just one of them.</li>`;
-  ALL.forEach(t=>{const c=state.colors[t.cat]||'#6B7280',d0=t._d||dk,dn=(ticks[d0]||{})[t.id];
-   const bd=`<span class='badge catchip'>${esc(t.cat)}</span>`+(t._d?"<span class='badge late'>Missed yesterday</span>":t.od?"<span class='badge late'>Overdue</span>":'')+(t.pick?"<span class='badge'>Pick one</span>":'');
-   h+=`<li class='task${dn?' done':''}' data-id='${esc(t.id)}' data-d='${esc(d0)}' style='--c:${c}'><input type='checkbox' class='cb' ${dn?'checked':''} aria-label='Tick: ${esc(t.t)}'><div class='body'><span class='t'>${esc(t.t)}</span><div class=meta>${bd}</div>${t.why?`<div class='why'>${esc(t.why)}</div>`:''}</div>${t.hm?`<span class='hrs'>${esc(t.hm)}</span>`:''}</li>`});
+  const order=[];ALL.forEach(t=>{if(!order.includes(t.cat))order.push(t.cat)});
+  const tkOf=t=>((t._d?ticks[t._d]:tk)||{})[t.id];
+  order.forEach(cat=>{const c=state.colors[cat]||'#6B7280',ts=ALL.filter(t=>t.cat===cat),dn=ts.filter(tkOf).length,closed=collapsed[cat],pk=ts.filter(t=>t.pick).length;
+   h+=`<li class='cat' data-cat='${esc(cat)}' style='--c:${c}'><i></i>${esc(cat)}<span class="cn">${dn}/${ts.length}</span><span class="cv">${closed?'▸':'▾'}</span></li>`;
+   if(closed)return;
+   if(pk>1)h+=`<li class="pickhint" style="list-style:none">${pk} of these are "pick one": do just one of them.</li>`;
+   ts.forEach(t=>{const d0=t._d||dk,done=(ticks[d0]||{})[t.id];
+    const bd=(t._d?"<span class='badge late'>Missed yesterday</span>":t.od?"<span class='badge late'>Overdue</span>":'')+(t.pick?"<span class='badge'>Pick one</span>":'');
+    h+=`<li class='task${done?' done':''}' data-id='${esc(t.id)}' data-d='${esc(d0)}' style='--c:${c}'><input type='checkbox' class='cb' ${done?'checked':''} aria-label='Tick: ${esc(t.t)}'><div class='body'><span class='t'>${esc(t.t)}</span>${bd?`<div class=meta>${bd}</div>`:''}${t.why?`<div class='why'>${esc(t.why)}</div>`:''}</div>${t.hm?`<span class='hrs'>${esc(t.hm)}</span>`:''}</li>`})});
   h+=`</ul></section></div></div>`;
  }else if(tab==='more'){h+=`<div class="panel" data-p="more"><section><h2>More</h2><div class="morel"><button data-go="soon">Coming up: the next 10 events</button><button data-go="notes">Notes: tell Claude something</button></div></section></div>`;
  }else if(tab==='soon'){h+=`<div class="panel" data-p="soon"><section><h2>Next events <span class='sub'>closest first</span></h2><ul class='list'>`+state.soon.map(e=>`<li class='dl u3'><span class='days'>${e.days}d</span><div class='body'><span class='t plain'>${esc(e.t)}</span><div class='meta'><span class='when'>${esc(e.when)}</span>${e.link?`<a class='lnk' href='${esc(e.link)}' target='_blank' rel='noopener'>Official page</a>`:''}</div></div></li>`).join('')+`</ul></section></div>`;
