@@ -381,54 +381,60 @@ async function refresh(){if(!URLX)return;try{await flush();const j=await post({a
  queue.filter(q=>q.action==='add_tick').forEach(q=>{(ticks[q.date]=ticks[q.date]||{})[q.id]=q.done?1:0});save();render()}catch(e){render('offline')}}
 function pickDay(){const days=Object.keys(state.days).sort(),t=studyDay();if(days.includes(t))return t;const b=days.filter(d=>d<t);return b.length?b[b.length-1]:days[0]}
 function confetti(){const c=$('#cf');c.width=innerWidth;c.height=innerHeight;const x=c.getContext('2d'),ps=Array.from({length:120},()=>({x:Math.random()*c.width,y:-20-Math.random()*200,vx:(Math.random()-.5)*3,vy:2+Math.random()*4,s:4+Math.random()*5,c:['#D8C8B8','#E6DCCF','#D9B38F','#A0958A'][Math.floor(Math.random()*4)]}));let f=0;(function a(){x.clearRect(0,0,c.width,c.height);ps.forEach(p=>{p.x+=p.vx;p.y+=p.vy;x.fillStyle=p.c;x.fillRect(p.x,p.y,p.s,p.s)});if(++f<140)requestAnimationFrame(a);else x.clearRect(0,0,c.width,c.height)})()}
-function newCount(){return state?state.updates.filter(u=>u.date>seenN).length:0}
+function readSet(){return J('newread')||[]}
+function newCount(){const r=readSet();return state?state.updates.filter(u=>!r.includes(u.id)).length:0}
 function greet(){const h=new Date().getHours();return(h<12?'Good morning':h<18?'Good afternoon':'Good evening')+', Anirudh.'}
 function render(off){const app=$('#app');
  if(!URLX||!TOK){$('#bnav').hidden=true;app.innerHTML='<div class="grid"><header><h1>Tasks</h1><p class="date">This phone is not linked yet. Open your setup link once (it ends with #u=…&amp;t=…). Nothing personal is stored on this web page.</p></header></div>';return}
  if(!state){$('#bnav').hidden=true;app.innerHTML='<div class="grid"><header><h1>Tasks</h1><p class="date">Loading your list…</p></header></div>';return}
  const today=studyDay(),dk=view||pickDay(),day=state.days[dk],tk=ticks[dk]||{},built=(state.built||'').slice(0,10);
  const decN=state.decide.filter(x=>!answered[x.id]).length,nn=newCount();
+ // 14 Dec 2026: study blocks he did not tick yesterday carry over when the laptop has not rebuilt today's plan (laptop off at wake-up)
+ let carry=[];
+ if(dk===today&&built<today&&day){const ks=Object.keys(state.days).sort(),pi=ks.indexOf(dk)-1;if(pi>=0){const pk=ks[pi],pt=ticks[pk]||{},have=new Set(day.tasks.map(t=>t.id));
+  carry=state.days[pk].tasks.filter(t=>t.cat==='Study'&&!t.pick&&!pt[t.id]&&!have.has(t.id)).map(t=>Object.assign({},t,{od:1,_d:pk}))}}
+ const ALL=carry.concat(day?day.tasks:[]);
+ // 14 Dec 2026: phone purchases wait for the laptop (it owns the points); show them as spent right away
+ const done_=state.rw_done||[],fail_=state.rw_fail||[];let pend=(J('pend')||[]).filter(p=>Date.now()-p.t<14*864e5&&!done_.includes(p.u));
+ fail_.forEach(f=>{const i=pend.findIndex(p=>p.u===f.u);if(i>=0){toast('Not bought: '+pend[i].name+' ('+f.why+')');pend.splice(i,1)}});LS.setItem('pend',JSON.stringify(pend));
+ const pendSum=pend.reduce((a,p)=>a+p.cost,0);
  const TABS=[['main','Main'],['soon','Coming up'],['rewards','Rewards'],['new',"What's new"+(nn?' ('+nn+')':'')],['decide','Decide'+(decN?' '+decN:'')],['notes','Notes']];
  const dateTxt=new Date(dk+'T12:00').toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
  let h=`<div class="grid"><header><h1 id="greet">${greet()}</h1><p class="date">${dateTxt}</p>${state.nextHtml}<div class="week">${state.weekHtml}</div></header>`;
- if(built<today)h+=`<div style="background:#2a1d14;border:1px solid #D9B38F;color:#D9B38F;border-radius:10px;padding:10px 14px;margin:10px 0">Plan last updated ${esc(built)}. The laptop has not refreshed it today, so this may be out of date.</div>`;
+ if(!state.days[today])h+=`<div style="background:#2a1d14;border:1px solid #D9B38F;color:#D9B38F;border-radius:10px;padding:10px 14px;margin:10px 0">No plan for today yet. The laptop last synced on ${esc(built)}.</div>`;
+ else if(built<today)h+=`<div style="color:#A0958A;margin:8px 0;font-size:.9rem">Saved plan from ${esc(built)}. The laptop is off or asleep, so nothing is lost: ticks still sync.${carry.length?' Study you did not tick yesterday is added at the top.':''}</div>`;
  if(off)h+=`<div style="color:#A0958A;margin:8px 0">Offline: showing the last saved list. Ticks are kept and sent later.</div>`;
  h+=`<nav class="tabs" role="tablist">${TABS.map(([k,l])=>`<button type="button" role="tab" data-p="${k}" aria-selected="${tab===k}">${l}</button>`).join('')}</nav>`;
- if(tab==='main'){const _pk=day.tasks.filter(t=>t.pick),N=day.tasks.length-_pk.length+(_pk.length?1:0),n=day.tasks.filter(t=>!t.pick&&tk[t.id]).length+(_pk.some(t=>tk[t.id])?1:0),pct=Math.min(100,Math.round(day.used/day.cap*100));
-  const nextT=day.tasks.find(t=>!tk[t.id]&&!t.pick)||day.tasks.find(t=>!tk[t.id]);
-  h+=`<div class="panel" data-p="main"><div class="mainc"><section><h2>${dk===today?'Today':esc(dk)} <span class="sub">${n} of ${N} ticked</span><span class="tbar"><i style="width:${N?Math.round(n/N*100):0}%"></i></span></h2><div class='cap'><div class='bar'><i style='width:${pct}%'></i></div><div class='capt'><b>${esc(day.usedHm)} of ${esc(day.capHm)}</b> planned (${esc(day.kind)})</div></div>`;
-  if(nextT&&dk===today)h+=`<div class="nextup"><small>Next up</small><div class="nt">${esc(nextT.t)}</div><div class="sub">${esc(nextT.cat)}${nextT.hm?' · '+esc(nextT.hm):''} · +${nextT.pts} pts</div><button type="button" id="nu" data-id="${esc(nextT.id)}">Tick it</button></div>`;
-  h+=`<div class="row" style="display:flex;justify-content:space-between;margin:6px 0"><button class="mv" id="pv" type="button">‹ Day before</button><button class="mv" id="nx" type="button">Day after ›</button></div><ul class='list'>`;
-  const order=[];day.tasks.forEach(t=>{if(!order.includes(t.cat))order.push(t.cat)});
-  order.forEach(cat=>{const c=state.colors[cat]||'#6B7280',ts=day.tasks.filter(t=>t.cat===cat),dn=ts.filter(t=>tk[t.id]).length,closed=collapsed[cat],pk=ts.filter(t=>t.pick).length;
-   h+=`<li class='cat' data-cat='${esc(cat)}' style='--c:${c}'><i></i>${esc(cat)}<span class="cn">${dn}/${ts.length}</span><span class="cv">${closed?'▸':'▾'}</span></li>`;
-   if(closed)return;
-   if(pk>1)h+=`<li class="pickhint" style="list-style:none">${pk} of these are "pick one": do just one of them.</li>`;
-   ts.forEach(t=>{const bd=(t.od?"<span class='badge late'>Overdue</span>":'')+(t.pick?"<span class='badge'>Pick one</span>":'');
-    h+=`<li class='task${tk[t.id]?' done':''}' data-id='${esc(t.id)}' style='--c:${c}'><input type='checkbox' class='cb' ${tk[t.id]?'checked':''} aria-label='Tick: ${esc(t.t)}'><div class='body'><span class='t'>${esc(t.t)}</span>${bd?`<div class=meta>${bd}</div>`:''}${t.why?`<div class='why'>${esc(t.why)}</div>`:''}</div>${t.hm?`<span class='hrs'>${esc(t.hm)}</span>`:''}</li>`})});
+ if(tab==='main'){const N=ALL.length,n=ALL.filter(t=>((t._d?ticks[t._d]:tk)||{})[t.id]).length,pct=Math.min(100,Math.round(day.used/day.cap*100));
+    h+=`<div class="panel" data-p="main"><div class="mainc"><section><h2>${dk===today?'Today':esc(dk)} <span class="sub">${n} of ${N} ticked</span><span class="tbar"><i style="width:${N?Math.round(n/N*100):0}%"></i></span></h2><div class='cap'><div class='bar'><i style='width:${pct}%'></i></div><div class='capt'><b>${esc(day.usedHm)} of ${esc(day.capHm)}</b> planned (${esc(day.kind)})</div></div>`;
+    h+=`<div class="row" style="display:flex;justify-content:space-between;margin:6px 0"><button class="mv" id="pv" type="button">‹ Day before</button><button class="mv" id="nx" type="button">Day after ›</button></div><ul class='list'>`;
+  const pk=ALL.filter(t=>t.pick).length;
+  if(pk>1)h+=`<li class="pickhint" style="list-style:none">${pk} of these are "pick one": do just one of them.</li>`;
+  ALL.forEach(t=>{const c=state.colors[t.cat]||'#6B7280',d0=t._d||dk,dn=(ticks[d0]||{})[t.id];
+   const bd=`<span class='badge catchip'>${esc(t.cat)}</span>`+(t._d?"<span class='badge late'>Missed yesterday</span>":t.od?"<span class='badge late'>Overdue</span>":'')+(t.pick?"<span class='badge'>Pick one</span>":'');
+   h+=`<li class='task${dn?' done':''}' data-id='${esc(t.id)}' data-d='${esc(d0)}' style='--c:${c}'><input type='checkbox' class='cb' ${dn?'checked':''} aria-label='Tick: ${esc(t.t)}'><div class='body'><span class='t'>${esc(t.t)}</span><div class=meta>${bd}</div>${t.why?`<div class='why'>${esc(t.why)}</div>`:''}</div>${t.hm?`<span class='hrs'>${esc(t.hm)}</span>`:''}</li>`});
   h+=`</ul></section></div></div>`;
  }else if(tab==='more'){h+=`<div class="panel" data-p="more"><section><h2>More</h2><div class="morel"><button data-go="soon">Coming up: the next 10 events</button><button data-go="notes">Notes: tell Claude something</button></div></section></div>`;
  }else if(tab==='soon'){h+=`<div class="panel" data-p="soon"><section><h2>Next events <span class='sub'>closest first</span></h2><ul class='list'>`+state.soon.map(e=>`<li class='dl u3'><span class='days'>${e.days}d</span><div class='body'><span class='t plain'>${esc(e.t)}</span><div class='meta'><span class='when'>${esc(e.when)}</span>${e.link?`<a class='lnk' href='${esc(e.link)}' target='_blank' rel='noopener'>Official page</a>`:''}</div></div></li>`).join('')+`</ul></section></div>`;
  }else if(tab==='rewards'){const r=state.rewards,C=2*Math.PI*40,frac=r.next_at?Math.min(1,(r.points-r.level_from)/(r.next_at-r.level_from)):1;
   h+=`<div class="panel" data-p="rewards"><section id="rw"><h2>Rewards <span class='sub'>points, level, streak, your shop</span></h2><div id="rwbody"><div class="rwring"><svg viewBox="0 0 100 100"><circle class="tr" cx="50" cy="50" r="40"/><circle class="pr" cx="50" cy="50" r="40" stroke-dasharray="${C}" stroke-dashoffset="${C*(1-frac)}" style="transition:none"/></svg><div class="rwlv"><b>${r.level}</b><span>${esc(r.level_name)}</span></div></div>
-  <div class="rwmain"><div class="big"><span>${r.balance}</span><small>points to spend</small></div><div class="row"><span><b>${r.streak} ${r.streak===1?'day':'days'}</b> streak, best ${r.best_streak}</span><span><b>+${r.today}</b> earned today</span>${r.next_at?`<span>${r.next_at-r.points} to level ${r.level+1}</span>`:''}</div></div>
+  <div class="rwmain"><div class="big"><span>${r.balance-pendSum}</span><small>points to spend</small></div><div class="row"><span><b>${r.streak} ${r.streak===1?'day':'days'}</b> streak, best ${r.best_streak}</span><span><b>+${r.today}</b> earned today</span>${r.next_at?`<span>${r.next_at-r.points} to level ${r.level+1}</span>`:''}</div></div>
   <div class="rwfoot"><div class="rwstudy">Study blocks this week: ${r.week_study_checked} checked by Claude, ${r.week_study_unchecked} not checked (unchecked ticks give 10 points, not 30).</div></div>
-  <div class="rwshop"><h3>Shop</h3><div class="rwgrid">${r.shop.map(x=>{const ok=r.balance>=x.cost;return `<div class="rwitem${ok?' ok':''}"><div class="rwit"><span class="rwname">${esc(x.name)}</span><span class="pt">${x.cost} pts</span></div><div class="rwneed"><i style="width:${Math.min(100,Math.round(r.balance*100/x.cost))}%"></i></div><div class="sub">${ok?'You have enough. Buy it on the laptop.':(x.cost-r.balance)+' points to go'}</div></div>`}).join('')}</div></div>
+  <div class="rwshop"><h3>Shop</h3><div class="rwgrid">${r.shop.map(x=>{const bal=r.balance-pendSum,ok=bal>=x.cost;return `<div class="rwitem${ok?' ok':''}"><div class="rwit"><span class="rwname">${esc(x.name)}</span><span class="pt">${x.cost} pts</span></div><div class="rwneed"><i style="width:${Math.min(100,Math.round(bal*100/x.cost))}%"></i></div><div class="sub">${ok?`<button type="button" class="rwbuy" data-n="${esc(x.name)}" data-c="${x.cost}">Buy for ${x.cost}</button>`:(x.cost-bal)+' points to go'}</div></div>`}).join('')}</div></div>
   <div class="rwshop"><h3>Badges</h3><div class="sub">${r.badges.map(b=>(b.got?'✓ ':'○ ')+esc(b.name)).join(' · ')}</div></div>
-  <div class="sub" style="margin-top:8px">Points update when the laptop next syncs your ticks.</div></div></section></div>`;
- }else if(tab==='new'){const by={};state.updates.slice().sort((a,b)=>b.date.localeCompare(a.date)).forEach(u=>(by[u.section]=by[u.section]||[]).push(u));
-  h+=`<div class="panel" data-p="new"><section><h2>What's new <span class='sub'>last 7 days, by section</span></h2><div class='newbar'><button type='button' id='seen'>Mark all as seen</button></div>`+Object.keys(by).map(s=>`<h3 class='usec'>${esc(s)}</h3><ul class='list upds'>`+by[s].map(u=>`<li class='upd${u.date>seenN?' fresh':''}'><span class='ud'>${esc(new Date(u.date+'T12:00').toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'}))}</span><span>${esc(u.text)}</span></li>`).join('')+'</ul>').join('')+`</section></div>`;
+  ${pend.length?`<div class="sub" style="margin-top:8px">Waiting for the laptop to confirm: ${pend.map(p=>esc(p.name)).join(', ')}</div>`:''}<div class="sub" style="margin-top:8px">Points update when the laptop next syncs your ticks.</div></div></section></div>`;
+ }else if(tab==='new'){const rd=readSet(),by={};state.updates.filter(u=>!rd.includes(u.id)).sort((a,b)=>b.date.localeCompare(a.date)).forEach(u=>(by[u.section]=by[u.section]||[]).push(u));
+  h+=`<div class="panel" data-p="new"><section><h2>What's new <span class='sub'>tap one to clear it</span></h2>${nn?"<div class='newbar'><button type='button' id='seen'>Clear all</button></div>":''}`+(nn?Object.keys(by).map(s=>`<h3 class='usec'>${esc(s)}</h3><ul class='list upds'>`+by[s].map(u=>`<li class='upd fresh' data-k='${esc(u.id)}'><span class='ud'>${esc(new Date(u.date+'T12:00').toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'}))}</span><span>${esc(u.text)}</span></li>`).join('')+'</ul>').join(''):"<p class='sub'>Nothing new. Everything is read.</p>")+`</section></div>`;
  }else if(tab==='decide'){const open=state.decide.filter(x=>!answered[x.id]);
   h+=`<div class="panel" data-p="decide"><section><h2>Decide <span class='sub'>tap an answer; Claude reads it at the start of the next chat</span></h2><ul class='list decs'>`+(open.length?open.map(x=>`<li class='dec' data-id='${esc(x.id)}'><div class='dt'><b>${esc(x.title)}</b><span class='dd'>decide by ${esc(x.due)}</span></div><p>${esc(x.why)}</p><p class='pick'>My pick: ${esc(x.pick)}</p><div class='db'><button data-a='YES'>Yes</button><button data-a='NO'>No</button><button data-a='LATER'>Ask me later</button></div></li>`).join(''):`<li class='empty'>Nothing is waiting on you.</li>`)+`</ul></section></div>`;
  }else{h+=`<div class="panel" data-p="notes"><section><h2>Tell Claude something</h2><div class="msg"><textarea id="note" rows="4" placeholder="Something new you want to do, something you finished, or a question. Claude reads it at the start of the next chat."></textarea><button id="send">Send</button><span id="sent"></span></div></section></div>`}
  app.innerHTML=h+`</div>`;
  app.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{tab=b.dataset.p;LS.setItem('tab',tab);render()});
- function doTick(id,x,y){const v=!(ticks[dk]&&ticks[dk][id]),t=day.tasks.find(q=>q.id===id);(ticks[dk]=ticks[dk]||{})[id]=v?1:0;send({action:'add_tick',date:dk,id,done:v});
+ function doTick(id,x,y,d0){d0=d0||dk;const v=!(ticks[d0]&&ticks[d0][id]),t=ALL.find(q=>q.id===id&&(q._d||dk)===d0);(ticks[d0]=ticks[d0]||{})[id]=v?1:0;send({action:'add_tick',date:d0,id,done:v});
   if(v&&t){if(navigator.vibrate)navigator.vibrate(35);const f=document.createElement('div');f.className='fp';f.textContent='+'+t.pts+(t.pnote?' ('+t.pnote+')':'');f.style.left=Math.max(8,Math.min(innerWidth-200,x-30))+'px';f.style.top=y+'px';document.body.appendChild(f);setTimeout(()=>f.remove(),1000)}
   render();const np=day.tasks.filter(q=>!q.pick),allDone=np.length&&np.every(q=>(ticks[dk]||{})[q.id])&&day.tasks.some(q=>q.pick&&(ticks[dk]||{})[q.id]||!day.tasks.some(z=>z.pick));if(v&&allDone&&!LS.getItem('cf'+dk)){LS.setItem('cf'+dk,'1');confetti()}}
- app.querySelectorAll('li.task').forEach(li=>li.onclick=e=>doTick(li.dataset.id,e.clientX,e.clientY));
- if($('#nu'))$('#nu').onclick=e=>doTick($('#nu').dataset.id,e.clientX,e.clientY);
- app.querySelectorAll('li.cat').forEach(li=>li.onclick=()=>{collapsed[li.dataset.cat]=!collapsed[li.dataset.cat];LS.setItem('collapsed',JSON.stringify(collapsed));render()});
+ app.querySelectorAll('li.task').forEach(li=>li.onclick=e=>doTick(li.dataset.id,e.clientX,e.clientY,li.dataset.d));
+  app.querySelectorAll('li.cat').forEach(li=>li.onclick=()=>{collapsed[li.dataset.cat]=!collapsed[li.dataset.cat];LS.setItem('collapsed',JSON.stringify(collapsed));render()});
  app.querySelectorAll('.morel button').forEach(b=>b.onclick=()=>{tab=b.dataset.go;LS.setItem('tab',tab);render()});
  // slim progress bar at the top and the bottom bar with icons
  const ic={main:'<path d="M4 6h16M4 12h16M4 18h10"/><path d="M17 17l2 2 3-4"/>',decide:'<path d="M12 3v18M5 8l7-5 7 5"/><circle cx="12" cy="14" r="0.5"/>',rewards:'<path d="M12 15a6 6 0 100-12 6 6 0 000 12z"/><path d="M9 14l-2 7 5-3 5 3-2-7"/>',new:'<path d="M18 8a6 6 0 10-12 0c0 7-3 8-3 8h18s-3-1-3-8"/><path d="M13.7 21a2 2 0 01-3.4 0"/>',more:'<circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/>'};
@@ -437,7 +443,11 @@ function render(off){const app=$('#app');
  bn.hidden=false;bn.querySelectorAll('button').forEach(b=>b.onclick=()=>{tab=b.dataset.k;LS.setItem('tab',tab);scrollTo(0,0);render()});
  const ks=Object.keys(state.days).sort(),i=ks.indexOf(dk);if($('#pv'))$('#pv').onclick=()=>{if(i>0){view=ks[i-1];render()}};if($('#nx'))$('#nx').onclick=()=>{if(i<ks.length-1){view=ks[i+1];render()}};
  app.querySelectorAll('.dec .db button').forEach(b=>b.onclick=()=>{const li=b.closest('.dec'),x=state.decide.find(d=>d.id===li.dataset.id);answered[x.id]=1;send({action:'add_note',text:`DECISION ${x.id} = ${b.dataset.a} (${x.title})`});toast('Sent: '+b.textContent);render()});
- if($('#seen'))$('#seen').onclick=()=>{seenN=state.updates.reduce((a,u)=>u.date>a?u.date:a,'');LS.setItem('newseen',seenN);render()};
+ if($('#seen'))$('#seen').onclick=()=>{LS.setItem('newread',JSON.stringify(Array.from(new Set(readSet().concat(state.updates.map(u=>u.id)))).slice(-300)));render()};
+ app.querySelectorAll('li.upd').forEach(li=>li.onclick=()=>{const r=readSet();if(!r.includes(li.dataset.k))r.push(li.dataset.k);LS.setItem('newread',JSON.stringify(r.slice(-300)));li.style.transition='opacity .2s';li.style.opacity='0';setTimeout(render,180)});
+ app.querySelectorAll('.rwbuy').forEach(b=>b.onclick=()=>{const name=b.dataset.n,cost=+b.dataset.c;if(!confirm('Buy "'+name+'" for '+cost+' points?'))return;
+  const u=Date.now().toString(36)+Math.random().toString(36).slice(2,6),p=J('pend')||[];p.push({u,name,cost,t:Date.now()});LS.setItem('pend',JSON.stringify(p));
+  send({action:'add_note',text:'SPEND|'+name+'|'+cost+'|'+u});toast('Bought: '+name+'. The laptop confirms it when it syncs.');render()});
  if($('#send'))$('#send').onclick=()=>{const v=$('#note').value.trim();if(!v)return;send({action:'add_note',text:v});$('#note').value='';$('#sent').textContent='Sent. Claude reads it at the start of the next chat.'}}
 render();refresh();addEventListener('online',refresh);document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
