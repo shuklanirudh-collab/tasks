@@ -376,7 +376,7 @@ const $=s=>document.querySelector(s),LS=localStorage,esc=s=>String(s).replace(/[
 const hash=new URLSearchParams(location.hash.slice(1));
 if(hash.get('u')&&hash.get('t')){LS.setItem('url',hash.get('u'));LS.setItem('tok',hash.get('t'));history.replaceState(null,'',location.pathname)}
 const URLX=LS.getItem('url'),TOK=LS.getItem('tok'),J=k=>{try{return JSON.parse(LS.getItem(k))}catch(e){return null}};
-let showDone=LS.getItem('showdone')==='1',collapsed=J('collapsed')||{},undoInfo=null,state=J('state'),ticks=J('ticks')||{},queue=J('queue')||[],answered=J('answered')||{},tab=LS.getItem('tab')||'main',view=null,seenN=LS.getItem('newseen')||'';
+let showDone=LS.getItem('showdone')==='1',collapsed=J('collapsed')||{},undoInfo=null,state=J('state'),ticks=J('ticks')||{},queue=J('queue')||[],answered=J('answered')||{},tab=(t=>t==='decide'?'main':t)(LS.getItem('tab')||'main'),view=null,seenN=LS.getItem('newseen')||'';
 function studyDay(){const d=new Date(Date.now()-6*3600e3),p=n=>String(n).padStart(2,'0');return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())}
 function toast(m){const t=$('#toast');$('#tmsg').textContent=m;t.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>t.hidden=true,2500)}
 function save(){LS.setItem('queue',JSON.stringify(queue));LS.setItem('ticks',JSON.stringify(ticks));LS.setItem('answered',JSON.stringify(answered))}
@@ -405,7 +405,7 @@ function render(off){const app=$('#app');
  const done_=state.rw_done||[],fail_=state.rw_fail||[];let pend=(J('pend')||[]).filter(p=>Date.now()-p.t<14*864e5&&!done_.includes(p.u));
  fail_.forEach(f=>{const i=pend.findIndex(p=>p.u===f.u);if(i>=0){toast('Not bought: '+pend[i].name+' ('+f.why+')');pend.splice(i,1)}});LS.setItem('pend',JSON.stringify(pend));
  const pendSum=pend.reduce((a,p)=>a+p.cost,0);
- const TABS=[['main','Main'],['soon','Coming up'],['rewards','Rewards'],['new',"What's new"+(nn?' ('+nn+')':'')],['decide','Decide'+(decN?' '+decN:'')],['notes','Notes']];
+ const TABS=[['main','Main'],['soon','Coming up'],['rewards','Rewards'],['new',"What's new"+(nn?' ('+nn+')':'')],['notes','Notes']];
  const dateTxt=new Date(dk+'T12:00').toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
  let h=`<div class="grid"><header><h1 id="greet">${greet()}</h1><p class="date">${dateTxt}</p>${state.nextHtml}<div class="week">${state.weekHtml}</div></header>`;
  if(!state.days[today])h+=`<div style="background:#2a1d14;border:1px solid #D9B38F;color:#D9B38F;border-radius:10px;padding:10px 14px;margin:10px 0">No plan for today yet. The laptop last synced on ${esc(built)}.</div>`;
@@ -452,7 +452,7 @@ function render(off){const app=$('#app');
  app.querySelectorAll('.morel button').forEach(b=>b.onclick=()=>{tab=b.dataset.go;LS.setItem('tab',tab);render()});
  // slim progress bar at the top and the bottom bar with icons
  const ic={main:'<path d="M4 6h16M4 12h16M4 18h10"/><path d="M17 17l2 2 3-4"/>',decide:'<path d="M12 3v18M5 8l7-5 7 5"/><circle cx="12" cy="14" r="0.5"/>',rewards:'<path d="M12 15a6 6 0 100-12 6 6 0 000 12z"/><path d="M9 14l-2 7 5-3 5 3-2-7"/>',new:'<path d="M18 8a6 6 0 10-12 0c0 7-3 8-3 8h18s-3-1-3-8"/><path d="M13.7 21a2 2 0 01-3.4 0"/>',more:'<circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/>'};
- const BN=[['main','Today',0],['decide','Decide',decN],['rewards','Rewards',0],['new','New',nn],['more','More',0]],cur=(tab==='soon'||tab==='notes'||tab==='opp')?'more':tab,bn=$('#bnav');
+ const BN=[['main','Today',0],['rewards','Rewards',0],['new','New',nn],['more','More',0]],cur=(tab==='soon'||tab==='notes'||tab==='opp')?'more':tab,bn=$('#bnav');
  bn.innerHTML=BN.map(([k,l,c])=>`<button data-k="${k}" aria-selected="${cur===k}"><svg viewBox="0 0 24 24">${ic[k]}</svg>${l}${c?`<span class="bdg">${c}</span>`:''}</button>`).join('');
  bn.hidden=false;bn.querySelectorAll('button').forEach(b=>b.onclick=()=>{tab=b.dataset.k;LS.setItem('tab',tab);scrollTo(0,0);render()});
  const ks=Object.keys(state.days).sort(),i=ks.indexOf(dk);if($('#pv'))$('#pv').onclick=()=>{if(i>0){view=ks[i-1];render()}};if($('#nx'))$('#nx').onclick=()=>{if(i<ks.length-1){view=ks[i+1];render()}};
