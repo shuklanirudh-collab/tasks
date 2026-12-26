@@ -139,6 +139,7 @@ html[data-theme=graphite] .closebox button,html[data-theme=graphite] .msg button
 .tabs button{flex:none;border:1px solid var(--line);background:var(--card);color:var(--mute);border-radius:99px;padding:8px 18px;font:700 .95rem var(--sans);cursor:pointer;transition:background .2s var(--ease),color .2s,border-color .2s,transform .18s var(--ease)}
 .tabs button:hover{color:var(--ink);transform:translateY(-1px)} .tabs button[aria-selected=true]{background:var(--acc);border-color:var(--acc);color:#fff;box-shadow:0 6px 14px -8px color-mix(in srgb,var(--acc) 80%,transparent)}
 html[data-theme=graphite] .tabs button[aria-selected=true]{background:var(--ink);border-color:var(--ink);color:var(--paper)}
+.tabs{flex-wrap:wrap;overflow:visible}
 .panel[hidden]{display:none} .panel{animation:pin .35s var(--ease)} @keyframes pin{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){.panel{animation:none}.tabs button{transition:none}}
 /* ===== ui-ux-pro-max review fixes, 5 Dec 2026 ===== */
@@ -394,11 +395,11 @@ function render(off){const app=$('#app');
  if(!URLX||!TOK){$('#bnav').hidden=true;app.innerHTML='<div class="grid"><header><h1>Tasks</h1><p class="date">This phone is not linked yet. Open your setup link once (it ends with #u=…&amp;t=…). Nothing personal is stored on this web page.</p></header></div>';return}
  if(!state){$('#bnav').hidden=true;app.innerHTML='<div class="grid"><header><h1>Tasks</h1><p class="date">Loading your list…</p></header></div>';return}
  const today=studyDay(),dk=view||pickDay(),day=state.days[dk],tk=ticks[dk]||{},built=(state.built||'').slice(0,10);
- const decN=state.decide.filter(x=>!answered[x.id]).length,nn=newCount();
+ const decN=state.decide.filter(x=>!answered[x.id]).length,nn=newCount(),opps=(state.opps||[]).filter(x=>!answered['opp-'+x.id]);
  // 14 Dec 2026: study blocks he did not tick yesterday carry over when the laptop has not rebuilt today's plan (laptop off at wake-up)
  let carry=[];
  if(dk===today&&built<today&&day){const ks=Object.keys(state.days).sort(),pi=ks.indexOf(dk)-1;if(pi>=0){const pk=ks[pi],pt=ticks[pk]||{},have=new Set(day.tasks.map(t=>t.id));
-  carry=state.days[pk].tasks.filter(t=>t.cat==='Study'&&!t.pick&&!pt[t.id]&&!have.has(t.id)).map(t=>Object.assign({},t,{od:1,_d:pk}))}}
+  carry=state.days[pk].tasks.filter(t=>t.cat==='Study'&&!t.pick&&!pt[t.id]&&!have.has(t.id)).map(t=>Object.assign({},t,{od:1,_d:pk,first:0}))}}
  const ALL=carry.concat(day?day.tasks:[]);
  // 14 Dec 2026: phone purchases wait for the laptop (it owns the points); show them as spent right away
  const done_=state.rw_done||[],fail_=state.rw_fail||[];let pend=(J('pend')||[]).filter(p=>Date.now()-p.t<14*864e5&&!done_.includes(p.u));
@@ -414,18 +415,19 @@ function render(off){const app=$('#app');
  if(tab==='main'){const N=ALL.length,n=ALL.filter(t=>((t._d?ticks[t._d]:tk)||{})[t.id]).length,pct=Math.min(100,Math.round(day.used/day.cap*100));
     h+=`<div class="panel" data-p="main"><div class="mainc"><section><h2>${dk===today?'Today':esc(dk)} <span class="sub">${n} of ${N} ticked</span><span class="tbar"><i style="width:${N?Math.round(n/N*100):0}%"></i></span></h2><div class='cap'><div class='bar'><i style='width:${pct}%'></i></div><div class='capt'><b>${esc(day.usedHm)} of ${esc(day.capHm)}</b> planned (${esc(day.kind)})</div></div>`;
     h+=`<div class="row" style="display:flex;justify-content:space-between;margin:6px 0"><button class="mv" id="pv" type="button">‹ Day before</button><button class="mv" id="nx" type="button">Day after ›</button></div><ul class='list'>`;
-  const order=[];ALL.forEach(t=>{if(!order.includes(t.cat))order.push(t.cat)});
+  const grp=t=>t.first?'Do first':t.cat,order=[];ALL.forEach(t=>{if(!order.includes(grp(t)))order.push(grp(t))});if(order.includes('Do first')){order.splice(order.indexOf('Do first'),1);order.unshift('Do first')}
   const tkOf=t=>((t._d?ticks[t._d]:tk)||{})[t.id];
-  order.forEach(cat=>{const c=state.colors[cat]||'#6B7280',ts=ALL.filter(t=>t.cat===cat),dn=ts.filter(tkOf).length,closed=collapsed[cat],pk=ts.filter(t=>t.pick).length;
+  order.forEach(cat=>{const c=state.colors[cat]||'#6B7280',ts=ALL.filter(t=>grp(t)===cat).sort((a,b)=>cat==='Do first'?a.first-b.first:0),dn=ts.filter(tkOf).length,closed=collapsed[cat],pk=ts.filter(t=>t.pick).length;
    h+=`<li class='cat' data-cat='${esc(cat)}' style='--c:${c}'><i></i>${esc(cat)}<span class="cn">${dn}/${ts.length}</span><span class="cv">${closed?'▸':'▾'}</span></li>`;
    if(closed)return;
    if(pk>1)h+=`<li class="pickhint" style="list-style:none">${pk} of these are "pick one": do just one of them.</li>`;
    ts.forEach(t=>{const d0=t._d||dk,done=(ticks[d0]||{})[t.id];if(done&&!showDone)return;
     const bd=(t._d?"<span class='badge late'>Missed yesterday</span>":t.od?"<span class='badge late'>Overdue</span>":'')+(t.pick?"<span class='badge'>Pick one</span>":'');
-    h+=`<li class='task${done?' done':''}' data-id='${esc(t.id)}' data-d='${esc(d0)}' style='--c:${c}'><input type='checkbox' class='cb' ${done?'checked':''} aria-label='Tick: ${esc(t.t)}'><div class='body'><span class='t'>${esc(t.t)}</span>${bd?`<div class=meta>${bd}</div>`:''}${t.why?`<div class='why'>${esc(t.why)}</div>`:''}</div>${t.hm?`<span class='hrs'>${esc(t.hm)}</span>`:''}</li>`})});
+    h+=`<li class='task${done?' done':''}' data-id='${esc(t.id)}' data-d='${esc(d0)}' style='--c:${state.colors[t.cat]||c}'><input type='checkbox' class='cb' ${done?'checked':''} aria-label='Tick: ${esc(t.t)}'><div class='body'><span class='t'>${esc(t.t)}</span>${bd?`<div class=meta>${bd}</div>`:''}${t.why?`<div class='why'>${esc(t.why)}</div>`:''}</div>${t.hm?`<span class='hrs'>${esc(t.hm)}</span>`:''}</li>`})});
   {const nd=ALL.filter(tkOf).length;if(nd)h+=`<li style='list-style:none;text-align:center;margin:10px 0'><button type='button' id='sd' class='mv'>${showDone?'Hide':'Show'} ticked (${nd})</button></li>`}
   h+=`</ul></section></div></div>`;
- }else if(tab==='more'){h+=`<div class="panel" data-p="more"><section><h2>More</h2><div class="morel"><button data-go="soon">Coming up: the next 10 events</button><button data-go="notes">Notes: tell Claude something</button></div></section></div>`;
+ }else if(tab==='more'){h+=`<div class="panel" data-p="more"><section><h2>More</h2><div class="morel"><button data-go="soon">Coming up: the next 10 events</button><button data-go="opp">Opportunities${opps.length?' ('+opps.length+')':''}</button><button data-go="notes">Notes: tell Claude something</button></div></section></div>`;
+ }else if(tab==='opp'){h+=`<div class="panel" data-p="opp"><section><h2>Opportunities <span class='sub'>Interested adds the date to Coming up</span></h2><ul class='list decs'>`+(opps.length?opps.map(x=>`<li class='dec opp' data-id='${esc(x.id)}'><div class='dt'><b>${esc(x.title)}</b><span class='dd'>closes ${esc(x.due)}</span></div><p>${esc(x.why)}</p><p class='pick'>Rating ${esc(x.rating)}/10. <a class='lnk' href='${esc(x.link)}' target='_blank' rel='noopener'>Official page</a></p><div class='db'><button data-o='YES'>Interested</button><button data-o='NO'>Not for me</button></div></li>`).join(''):`<li class='empty'>Nothing new to look at.</li>`)+`</ul></section></div>`;
  }else if(tab==='soon'){h+=`<div class="panel" data-p="soon"><section><h2>Next events <span class='sub'>closest first</span></h2><ul class='list'>`+(state.nextEvents||state.soon||[]).map(e=>`<li class='dl u3'><span class='days'>${e.days}d</span><div class='body'><span class='t plain'>${esc(e.t)}</span><div class='meta'><span class='when'>${esc(e.when)}</span>${e.link?`<a class='lnk' href='${esc(e.link)}' target='_blank' rel='noopener'>Official page</a>`:''}</div></div></li>`).join('')+`</ul></section></div>`;
  }else if(tab==='rewards'){const r=state.rewards,C=2*Math.PI*40,frac=r.next_at?Math.min(1,(r.points-r.level_from)/(r.next_at-r.level_from)):1;
   h+=`<div class="panel" data-p="rewards"><section id="rw"><h2>Rewards <span class='sub'>points, level, streak, your shop</span></h2><div id="rwbody"><div class="rwring"><svg viewBox="0 0 100 100"><circle class="tr" cx="50" cy="50" r="40"/><circle class="pr" cx="50" cy="50" r="40" stroke-dasharray="${C}" stroke-dashoffset="${C*(1-frac)}" style="transition:none"/></svg><div class="rwlv"><b>${r.level}</b><span>${esc(r.level_name)}</span></div></div>
@@ -450,11 +452,12 @@ function render(off){const app=$('#app');
  app.querySelectorAll('.morel button').forEach(b=>b.onclick=()=>{tab=b.dataset.go;LS.setItem('tab',tab);render()});
  // slim progress bar at the top and the bottom bar with icons
  const ic={main:'<path d="M4 6h16M4 12h16M4 18h10"/><path d="M17 17l2 2 3-4"/>',decide:'<path d="M12 3v18M5 8l7-5 7 5"/><circle cx="12" cy="14" r="0.5"/>',rewards:'<path d="M12 15a6 6 0 100-12 6 6 0 000 12z"/><path d="M9 14l-2 7 5-3 5 3-2-7"/>',new:'<path d="M18 8a6 6 0 10-12 0c0 7-3 8-3 8h18s-3-1-3-8"/><path d="M13.7 21a2 2 0 01-3.4 0"/>',more:'<circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/>'};
- const BN=[['main','Today',0],['decide','Decide',decN],['rewards','Rewards',0],['new','New',nn],['more','More',0]],cur=(tab==='soon'||tab==='notes')?'more':tab,bn=$('#bnav');
+ const BN=[['main','Today',0],['decide','Decide',decN],['rewards','Rewards',0],['new','New',nn],['more','More',0]],cur=(tab==='soon'||tab==='notes'||tab==='opp')?'more':tab,bn=$('#bnav');
  bn.innerHTML=BN.map(([k,l,c])=>`<button data-k="${k}" aria-selected="${cur===k}"><svg viewBox="0 0 24 24">${ic[k]}</svg>${l}${c?`<span class="bdg">${c}</span>`:''}</button>`).join('');
  bn.hidden=false;bn.querySelectorAll('button').forEach(b=>b.onclick=()=>{tab=b.dataset.k;LS.setItem('tab',tab);scrollTo(0,0);render()});
  const ks=Object.keys(state.days).sort(),i=ks.indexOf(dk);if($('#pv'))$('#pv').onclick=()=>{if(i>0){view=ks[i-1];render()}};if($('#nx'))$('#nx').onclick=()=>{if(i<ks.length-1){view=ks[i+1];render()}};
- app.querySelectorAll('.dec .db button').forEach(b=>b.onclick=()=>{const li=b.closest('.dec'),x=state.decide.find(d=>d.id===li.dataset.id);answered[x.id]=1;send({action:'add_note',text:`DECISION ${x.id} = ${b.dataset.a} (${x.title})`});toast('Sent: '+b.textContent);render()});
+ app.querySelectorAll('.opp .db button').forEach(b=>b.onclick=()=>{const id=b.closest('.opp').dataset.id;answered['opp-'+id]=1;send({action:'add_note',text:`OPP|${id}|${b.dataset.o}`});toast('Sent: '+b.textContent);render()});
+ app.querySelectorAll('.dec:not(.opp) .db button').forEach(b=>b.onclick=()=>{const li=b.closest('.dec'),x=state.decide.find(d=>d.id===li.dataset.id);answered[x.id]=1;send({action:'add_note',text:`DECISION ${x.id} = ${b.dataset.a} (${x.title})`});toast('Sent: '+b.textContent);render()});
  if($('#seen'))$('#seen').onclick=()=>{LS.setItem('newread',JSON.stringify(Array.from(new Set(readSet().concat(state.updates.map(u=>u.id)))).slice(-300)));render()};
  app.querySelectorAll('li.upd').forEach(li=>li.onclick=()=>{const r=readSet();if(!r.includes(li.dataset.k))r.push(li.dataset.k);LS.setItem('newread',JSON.stringify(r.slice(-300)));li.style.transition='opacity .2s';li.style.opacity='0';setTimeout(render,180)});
  app.querySelectorAll('.rwbuy').forEach(b=>b.onclick=()=>{const name=b.dataset.n,cost=+b.dataset.c;if(!confirm('Buy "'+name+'" for '+cost+' points?'))return;
